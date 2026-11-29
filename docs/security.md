@@ -100,6 +100,14 @@ Living document: what the app protects, how, and why. Updated as features are bu
 - A user's own release date always wins over a found one; the found date is only shown as a suggestion.
 - Follows are scoped to the logged-in user like shelf entries (404 for anyone else's), capped at 500 per user, and removed when the account is deleted.
 
+### Admin area
+- Admin routes check the role on the server for every request (`require_admin`), as a router-wide dependency so no admin route can forget it.
+- Normal users get `404 Not Found`, not `403`: the admin area does not reveal that it exists. Every attempt is logged (`admin_access_denied`) and shows up on the security dashboard.
+- There is no API to change roles. Admins are made only from the server's command line (`python -m app.cli.make_admin`), so no request, bug or smuggled field can grant admin rights (privilege escalation).
+- Dashboards show aggregates only: no emails, no titles, no personal notes. Suspicious sources are shown as a 12-character prefix of the IP hash, enough to tell sources apart, not enough to identify anyone.
+- Credential stuffing detection: a source with 10+ failed logins in 24 hours is flagged, as "credential stuffing" when it targets 3+ accounts, otherwise "brute force".
+- Demo data for the dashboards is clearly marked (`@example.test` users, `demo:` works, a fixed user agent), can be removed in one command, and the generator refuses to run in production.
+
 ### Data protection
 - UUID primary keys (no ID enumeration).
 - IP addresses stored only as HMAC-SHA256 with a server secret (GDPR; a plain hash of an IPv4 address could be brute-forced).

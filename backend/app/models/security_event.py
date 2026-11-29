@@ -22,6 +22,7 @@ class SecurityEventType(str, enum.Enum):
     EMAIL_CHANGE_REQUESTED = "email_change_requested"
     SESSIONS_REVOKED = "sessions_revoked"
     ACCOUNT_DELETED = "account_deleted"
+    ADMIN_ACCESS_DENIED = "admin_access_denied"
 
 
 class SecurityEvent(Base):
