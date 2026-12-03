@@ -4,6 +4,8 @@ from threading import Lock
 
 from fastapi import HTTPException, Request, status
 
+from app.security.client_ip import client_ip
+
 MAX_TRACKED_KEYS = 10_000
 
 
@@ -15,8 +17,7 @@ class RateLimiter:
         self._lock = Lock()
 
     def __call__(self, request: Request) -> None:
-        client_ip = request.client.host if request.client else "unknown"
-        key = f"{request.url.path}:{client_ip}"
+        key = f"{request.url.path}:{client_ip(request) or 'unknown'}"
         now = time.monotonic()
         window_start = now - self.window_seconds
 

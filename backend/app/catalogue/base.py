@@ -9,6 +9,10 @@ class CatalogueError(Exception):
     pass
 
 
+class CatalogueAuthError(CatalogueError):
+    pass
+
+
 @dataclass(frozen=True)
 class CatalogueItem:
     source: DataSource

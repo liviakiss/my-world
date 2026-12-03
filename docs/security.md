@@ -49,6 +49,7 @@ Living document: what the app protects, how, and why. Updated as features are bu
 - Account lockout stops guessing one account; rate limiting stops one source guessing many accounts (credential stuffing).
 - Trade-off: an attacker can deliberately lock a victim's account for 15 minutes. Accepted for now; the lock is short and every lock is logged.
 - Limits are kept in memory per server process: fine for one instance, would move to Redis when scaling out.
+- Behind a hosting proxy every request comes from the proxy's address, which would put all users in one rate-limit bucket. `TRUSTED_PROXY_HOPS` tells the API how many proxies it sits behind; it then reads only the address *its own* proxy appended to `X-Forwarded-For` (counted from the right). Entries further left are written by the client and can be forged, so they are never trusted. With `0` (the default) the header is ignored completely, and invalid addresses fall back to the direct connection.
 
 ### Sessions
 - Short-lived access token (JWT, HS256, 15 min) and long-lived refresh token (random 256-bit, 14 days).
@@ -74,15 +75,20 @@ Living document: what the app protects, how, and why. Updated as features are bu
 - Users cannot set `cover_url` on custom works, so no attacker-chosen URLs are stored or loaded by other browsers.
 - Personal statistics are computed only from rows filtered by the logged-in user's ID; the one raw SQL query uses a bound parameter (`:user_id`), never string formatting.
 - The spin wheel picks only from the user's own entries.
+- Shelves follow the same rules: every lookup is scoped by owner, another user's shelf or entry returns `404`, and putting someone else's entry on your own shelf is refused the same way (both IDs are checked). Shelf names are unique per user (a database constraint, so two parallel requests cannot create duplicates); each user can have at most 50 shelves.
+- Tags are validated before storage: lower-cased, letters/digits/space/hyphen only, 1–30 characters, at most 20 per entry, duplicates removed. They are stored as JSONB with a GIN index; the tag cloud query uses a bound `:user_id`.
+- List filters cannot be turned into SQL: `sort` and `order` are fixed allowlists mapped to columns (an unknown value is a `422`), title search escapes the `LIKE` wildcards `%` and `_` so they match literally, and `offset` is capped.
 - Write endpoints are rate limited (60/min) and each user can create at most 1,000 custom works, so one account cannot flood the database.
 - Input limits mirror the database CHECK constraints (rating 0.5–5 in half steps, progress ≥ 0 and ≤ the work's size, notes ≤ 5,000 characters, finish date not before start date): the API rejects bad data with a clear `422`, the database is the safety net.
 
 ### External data (catalogue search)
-- The server only ever calls fixed hosts (`openlibrary.org`, `api.themoviedb.org`); users never supply a URL, so the API cannot be used to reach internal addresses (SSRF).
+- The server only ever calls fixed hosts (`openlibrary.org`, `api.themoviedb.org`, `id.twitch.tv`, `api.igdb.com`); users never supply a URL, so the API cannot be used to reach internal addresses (SSRF).
 - Redirects are not followed, every request has a 5-second timeout and responses over 2 MB are refused.
 - IDs sent to upstream APIs are checked against strict patterns first (`OL123W`, `tv:123`), so input like `../../admin` never reaches a URL path.
 - Everything that comes back is treated as untrusted: HTML tags stripped, text trimmed to column limits, lists capped, numbers range-checked, cover URLs rebuilt by the server and accepted only as `https` on the provider's image host.
 - The TMDB token is sent in the `Authorization` header, never in the URL, so it does not end up in access logs.
+- IGDB (games) uses the OAuth client-credentials flow: the client secret is sent only to Twitch's token endpoint in a POST body, the short-lived access token is cached in memory and renewed 5 minutes before it expires, and a rejected token is replaced once, never retried in a loop.
+- IGDB queries are a small text language (Apicalypse), so search text could try to break out of its quotes (query injection). Quotes, semicolons and backslashes are removed from the search text, and game IDs must be digits only before they are placed in a query.
 - Search requires login and is rate limited (30/min) to protect the shared API quota.
 - Upstream failures return a generic `502`; the details go to the server log only.
 - Imported works are cached in the database and shared, so each title is fetched from the provider once.
@@ -114,6 +120,8 @@ Living document: what the app protects, how, and why. Updated as features are bu
 - User-Agent trimmed to 300 characters before storage.
 - Account deletion cascades to entries, custom works, analytics events and refresh tokens; security events are kept but unlinked (`SET NULL`).
 - Database CHECK constraints enforce valid progress, ratings, note length and date order.
+- Retention (daily job): security events are deleted after 90 days, expired refresh tokens immediately, and email tokens 7 days after they expire. Keeping logs forever is a GDPR problem (storage limitation) and a bigger prize for an attacker; 90 days still covers incident investigation.
+- Data export includes shelves and tags.
 
 ### HTTP hardening
 - Security headers on every response: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`.
@@ -134,8 +142,5 @@ Living document: what the app protects, how, and why. Updated as features are bu
 - CI on every push: tests against a fresh Postgres, gitleaks (secret scanning, full history), Bandit (static analysis), pip-audit (known-vulnerable dependencies). Dependabot keeps dependencies and actions updated.
 
 ## Known gaps / planned
-- Email verification and password reset
-- Correct client IP behind the hosting proxy (`--proxy-headers` with trusted proxies) — rate limits and IP hashes depend on it
-- Retention policy for `security_events` (90 days)
 - CodeQL, OWASP ZAP scan against the deployed app, written report
 - Optional 2FA (TOTP)

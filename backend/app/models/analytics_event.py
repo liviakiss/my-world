@@ -24,6 +24,7 @@ EVENT_TYPES = {
     "release_found",
     "reminder_sent",
     "spin_wheel_used",
+    "shelf_created",
 }
 
 

@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.models import SecurityEvent, SecurityEventType
+from app.security.client_ip import client_ip
 
 USER_AGENT_MAX_LENGTH = 300
 
@@ -24,13 +25,12 @@ def log_security_event(
     event_type: SecurityEventType,
     user_id: uuid.UUID | None = None,
 ) -> None:
-    client_ip = request.client.host if request.client else None
     user_agent = request.headers.get("user-agent", "")[:USER_AGENT_MAX_LENGTH] or None
     db.add(
         SecurityEvent(
             user_id=user_id,
             event_type=event_type,
-            ip_hash=hash_ip(client_ip),
+            ip_hash=hash_ip(client_ip(request)),
             user_agent=user_agent,
         )
     )

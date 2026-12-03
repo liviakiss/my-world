@@ -10,6 +10,7 @@ from app.models.refresh_token import RefreshToken
 from app.models.release import Release
 from app.models.security_event import SecurityEvent, SecurityEventType
 from app.models.series import Series
+from app.models.shelf import Shelf, ShelfItem
 from app.models.user import User, UserRole
 from app.models.work import Work
 
@@ -18,5 +19,5 @@ __all__ = [
     "DataSource", "DatePrecision", "EntryStatus", "MediaType", "SeriesStatus",
     "EmailToken", "Entry", "Follow", "Notification", "NotificationKind",
     "RefreshToken", "Release", "TokenPurpose", "SecurityEvent", "SecurityEventType",
-    "Series", "User", "UserRole", "Work",
+    "Series", "Shelf", "ShelfItem", "User", "UserRole", "Work",
 ]

@@ -7,7 +7,17 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.database import get_db
-from app.routers import account, admin, auth, catalogue, entries, follows, stats, works
+from app.routers import (
+    account,
+    admin,
+    auth,
+    catalogue,
+    entries,
+    follows,
+    shelves,
+    stats,
+    works,
+)
 from app.security.headers import SecurityHeadersMiddleware
 
 app = FastAPI(
@@ -30,6 +40,7 @@ app.include_router(auth.router)
 app.include_router(account.router)
 app.include_router(works.router)
 app.include_router(entries.router)
+app.include_router(shelves.router)
 app.include_router(catalogue.router)
 app.include_router(stats.router)
 app.include_router(follows.router)

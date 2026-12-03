@@ -6,6 +6,7 @@ from sqlalchemy import (
     CheckConstraint, Date, DateTime, Enum, ForeignKey, Index, Integer, Numeric,
     Text, UniqueConstraint, func,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -34,6 +35,7 @@ class Entry(Base):
     progress: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     rating: Mapped[Decimal | None] = mapped_column(Numeric(2, 1))
     notes: Mapped[str | None] = mapped_column(Text)
+    tags: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
 
     started_on: Mapped[date | None] = mapped_column(Date)
     finished_on: Mapped[date | None] = mapped_column(Date)
@@ -57,6 +59,7 @@ class Entry(Base):
     __table_args__ = (
         UniqueConstraint("user_id", "work_id", name="uq_entries_user_work"),
         Index("ix_entries_user_status", "user_id", "status"),
+        Index("ix_entries_tags", "tags", postgresql_using="gin"),
         CheckConstraint("progress >= 0", name="ck_entries_progress_not_negative"),
         CheckConstraint(
             "rating IS NULL OR (rating BETWEEN 0.5 AND 5 AND rating * 2 = floor(rating * 2))",

@@ -4,7 +4,17 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session, contains_eager
 
-from app.models import AnalyticsEvent, Entry, Follow, Notification, SecurityEvent, User, Work
+from app.models import (
+    AnalyticsEvent,
+    Entry,
+    Follow,
+    Notification,
+    SecurityEvent,
+    Shelf,
+    ShelfItem,
+    User,
+    Work,
+)
 
 
 def _work(work: Work) -> dict[str, Any]:
@@ -34,6 +44,20 @@ def export_user_data(db: Session, user: User) -> dict[str, Any]:
         .where(Follow.user_id == user.id)
         .order_by(Follow.created_at)
     ).all()
+    shelves = db.execute(
+        select(Shelf.name, Work.title)
+        .outerjoin(ShelfItem, ShelfItem.shelf_id == Shelf.id)
+        .outerjoin(Entry, Entry.id == ShelfItem.entry_id)
+        .outerjoin(Work, Work.id == Entry.work_id)
+        .where(Shelf.user_id == user.id)
+        .order_by(Shelf.name, Work.title)
+    ).all()
+    shelf_contents: dict[str, list[str]] = {}
+    for shelf_name, title in shelves:
+        shelf_contents.setdefault(shelf_name, [])
+        if title is not None:
+            shelf_contents[shelf_name].append(title)
+
     notifications = db.scalars(
         select(Notification).where(Notification.user_id == user.id).order_by(Notification.sent_at)
     ).all()
@@ -66,12 +90,14 @@ def export_user_data(db: Session, user: User) -> dict[str, Any]:
                 "progress": entry.progress,
                 "rating": entry.rating,
                 "notes": entry.notes,
+                "tags": entry.tags,
                 "started_on": entry.started_on,
                 "finished_on": entry.finished_on,
                 "added_at": entry.created_at,
             }
             for entry in entries
         ],
+        "shelves": [{"name": name, "titles": titles} for name, titles in shelf_contents.items()],
         "custom_works": [
             {**_work(work), "description": work.description, "creators": work.creators, "genres": work.genres}
             for work in custom_works

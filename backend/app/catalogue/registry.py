@@ -2,6 +2,7 @@ from functools import lru_cache
 
 from app.catalogue.base import CatalogueAdapter, ReleaseChecker
 from app.catalogue.http import create_client
+from app.catalogue.igdb import IgdbAdapter
 from app.catalogue.open_library import OpenLibraryAdapter
 from app.catalogue.tmdb import TmdbAdapter
 from app.config import settings
@@ -27,6 +28,10 @@ def get_catalogue() -> Catalogue:
     if settings.tmdb_api_token is not None:
         tmdb = TmdbAdapter(client, settings.tmdb_api_token.get_secret_value())
         adapters.update({MediaType.MOVIE: tmdb, MediaType.TV: tmdb, MediaType.ANIME: tmdb})
+    if settings.igdb_client_id and settings.igdb_client_secret is not None:
+        adapters[MediaType.GAME] = IgdbAdapter(
+            client, settings.igdb_client_id, settings.igdb_client_secret.get_secret_value()
+        )
     return Catalogue(adapters)
 
 

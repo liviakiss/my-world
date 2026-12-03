@@ -1,4 +1,6 @@
 import uuid
+from decimal import Decimal
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
@@ -7,14 +9,27 @@ from sqlalchemy.orm import Session, contains_eager
 
 from app.auth.dependencies import get_current_user
 from app.database import get_db
-from app.models import Entry, EntryStatus, MediaType, User, Work
-from app.schemas.entries import EntryCreate, EntryResponse, EntryUpdate, SpinRequest
+from app.models import Entry, EntryStatus, MediaType, ShelfItem, User, Work
+from app.schemas.entries import EntryCreate, EntryResponse, EntryUpdate, SpinRequest, Tag
 from app.security.rate_limit import write_limiter
 from app.services.analytics import track_event
 from app.services.follows import ensure_follow
 from app.services.shelf import apply_status_side_effects, get_own_entry, get_visible_work
 
 router = APIRouter(prefix="/entries", tags=["shelf"])
+
+SortField = Literal["updated", "added", "title", "rating", "finished"]
+SORT_COLUMNS = {
+    "updated": Entry.updated_at,
+    "added": Entry.created_at,
+    "title": func.lower(Work.title),
+    "rating": Entry.rating,
+    "finished": Entry.finished_on,
+}
+
+
+def escape_like(text: str) -> str:
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 def _entry_not_found() -> HTTPException:
@@ -69,6 +84,12 @@ def add_entry(
 def list_entries(
     entry_status: EntryStatus | None = Query(default=None, alias="status"),
     media_type: MediaType | None = None,
+    shelf_id: uuid.UUID | None = None,
+    tag: Tag | None = None,
+    q: str | None = Query(default=None, min_length=1, max_length=100),
+    min_rating: Decimal | None = Query(default=None, ge=Decimal("0.5"), le=Decimal("5")),
+    sort: SortField = "updated",
+    order: Literal["asc", "desc"] = "desc",
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0, le=10_000),
     user: User = Depends(get_current_user),
@@ -84,8 +105,20 @@ def list_entries(
         query = query.where(Entry.status == entry_status)
     if media_type is not None:
         query = query.where(Work.media_type == media_type)
+    if shelf_id is not None:
+        query = query.join(ShelfItem, ShelfItem.entry_id == Entry.id).where(
+            ShelfItem.shelf_id == shelf_id
+        )
+    if tag is not None:
+        query = query.where(Entry.tags.contains([tag]))
+    if q is not None:
+        query = query.where(Work.title.ilike(f"%{escape_like(q.strip())}%", escape="\\"))
+    if min_rating is not None:
+        query = query.where(Entry.rating >= min_rating)
 
-    query = query.order_by(Entry.updated_at.desc(), Entry.id).limit(limit).offset(offset)
+    column = SORT_COLUMNS[sort]
+    direction = column.asc() if order == "asc" else column.desc()
+    query = query.order_by(direction.nulls_last(), Entry.id).limit(limit).offset(offset)
     return list(db.scalars(query).all())
 
 

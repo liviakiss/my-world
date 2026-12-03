@@ -16,8 +16,11 @@ class Settings(BaseSettings):
     refresh_token_days: int = 14
     cookie_secure: bool = True
     cors_origins: list[str] = ["http://localhost:3000"]
+    trusted_proxy_hops: int = Field(default=0, ge=0, le=3)
 
     tmdb_api_token: SecretStr | None = None
+    igdb_client_id: str | None = None
+    igdb_client_secret: SecretStr | None = None
     catalogue_user_agent: str = "MyWorld/0.1 (+https://github.com/liviakiss/my-world)"
 
     frontend_url: str = "http://localhost:3000"
